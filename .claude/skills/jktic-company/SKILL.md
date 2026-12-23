@@ -1,6 +1,6 @@
 ---
 name: jktic-company
-description: Conexión al ambiente Condor de JKTIC (credenciales, script de conexión) y relación de módulos nombre en español → nombre técnico leída del Condor de JKTIC. Úsala para cualquier consulta u operación en el Condor de JKTIC, o cuando el usuario mencione un módulo por su nombre en español. La documentación del API está en la skill condor-soap.
+description: Conexión al ambiente Condor de JKTIC (credenciales, script de conexión), instrucciones y contextos del gestor, y relación de módulos nombre en español → nombre técnico leída del Condor de JKTIC. Úsala para cualquier consulta u operación en el Condor de JKTIC, o cuando el usuario mencione un módulo por su nombre en español. La documentación del API está en la skill condor-soap.
 ---
 
 # Ambiente Condor de JKTIC
@@ -10,7 +10,7 @@ Documentación del API SOAP (operaciones, tipos, particularidades): skill **`con
 ## Credenciales
 
 - Archivo: `.claude/skills/jktic-company/.env` (plantilla: `.env.example`). Variables `CONDOR_SOAP_*`, descritas en `condor-soap`.
-- Opcional: `CONDOR_MODULES_ARTICLE_ID` para leer la relación de módulos de otro artículo.
+- Opcional: `CONDOR_MODULES_ARTICLE_ID`, `CONDOR_CATALOG_ARTICLE_ID` y `CONDOR_CONTEXT_ARTICLE_ID` para leer la relación de módulos, el catálogo o el índice de contextos de otro artículo.
 - Nunca escribir los valores en código, comandos ni documentación.
 
 ## Conexión (`scripts/connect.py`)
@@ -31,7 +31,7 @@ with jktic_session() as condor:
 
 ## Relación de módulos (`scripts/fetch_modules.py`)
 
-`fetch_modules.py` y `fetch_catalog.py` usan `scripts/article_sync.py` (actualizar artículo → `.md` local → cargar al contexto).
+`fetch_modules.py`, `fetch_catalog.py` y `fetch_contexts.py` usan `scripts/article_sync.py` (actualizar artículo → `.md` local → cargar al contexto).
 
 Fuente: artículo `jkk_articles` id `b5a6fee1-f170-afa7-c27b-6af0b48ffdb8` ("JKTIC-VEN - Relación de módulos Condor") en el Condor de JKTIC.
 
@@ -63,6 +63,16 @@ Limitaciones conocidas del artículo:
 - Para consultar una instrucción: tomar su id del índice y leer `get_entry("jkrg_registers", "<id>")` y su `jkrg_fields` con identificador `contenido`.
 - Creación y formato de artículos: ver `condor-soap` (sección *Artículos*).
 
+## Índice de contextos (artículo "JKTIC COMPANY GESTOR CONTEXTO INDEX")
+
+- Artículo `jkk_articles` N° 383, id `5a2fb4eb-1ffb-bdd6-964f-6b2590f129b1` (`01 : JKTIC COMPANY GESTOR CONTEXTO INDEX`), creado el 2026-12-18.
+- Contenido en Markdown: tabla con N°, contexto, descripción, **cuándo usarlo** e id de cada contexto (`jkrg_registers`) de la planilla **01 : 1177 - Contexto Agentes** (`jkrg_templates` id `69be7256-d65a-46ae-8afd-4237a64779e6`; objetos `creador` [Texto] y `contenido` [Área de texto], ambos obligatorios).
+- `scripts/fetch_contexts.py` lo actualiza en `scripts/context_index.md` y lo carga; lo ejecuta el hook `SessionStart` y se ejecuta al inicio de cada solicitud (regla 2 de `AGENTS.md`).
+- Un **contexto** es información común que varias instrucciones necesitan: datos de la empresa, cuentas, plantillas de correo, búsquedas guardadas, reglas de negocio. Reglas: **un solo tema** por contexto, **fecha de vigencia** si el dato cambia, y **nunca** credenciales ni claves (esas solo van en el `.env`).
+- Para consultar un contexto: igual que una instrucción, `get_entry("jkrg_registers", "<id>")` y su `jkrg_fields` con identificador `contenido` (quitar `<pre>` y `</pre>`).
+- Uso al ejecutar instrucciones (regla 11 de `AGENTS.md`): leer antes del primer paso los contextos de `## Contextos requeridos`; si falta un dato, buscar en la columna "Cuándo usarlo"; si no está, preguntar al usuario y proponer guardarlo como contexto.
+- La columna "Cuándo usarlo" debe ser corta y concreta (acciones o palabras clave, p. ej. `Validar pagos, recibos, extractos`), porque es lo que se usa para encontrar el contexto.
+
 ## Particularidades del ambiente de JKTIC
 
 - **Usuario SOAP:** autenticado con clave de aplicación `jkapp_…`; ve 245 módulos (consulta del 2026-11-08).
@@ -81,6 +91,7 @@ Regla 10 de `AGENTS.md`.
    - **Formato de los datos:** cómo se ve un valor (`6498509` frente a `4,081,499`) o un nombre (`JKTIC - Extracto bancario | Banco | Número - Tipo | Desde | Hasta`), y un **ejemplo real** con su N° de registro.
    - **Datos equivalentes por SOAP** cuando existan (módulo, identificador del campo en `jkrg_fields`), como alternativa más rápida.
    - **Casos de parada:** campos vacíos, listados sin resultados, sesión cerrada.
+   - **Datos reutilizables:** si un dato sirve para varias instrucciones (cuentas, NIT, plantillas, búsquedas guardadas comunes), revisar el índice de contextos; si ya existe, nombrarlo en `## Contextos requeridos`; si no, proponer en el plan crearlo como contexto en lugar de copiarlo en la instrucción.
 3. Incluir esos datos en el `contenido` de la instrucción, en el paso donde se usan o en una sección `## Datos técnicos`. Mostrarlos al usuario en el plan.
 4. Si el recorrido muestra algo distinto a lo que describió el usuario (un campo vacío, otro orden, otro número), informarlo en el plan antes de redactar.
 
@@ -100,10 +111,17 @@ Las instrucciones de agentes son registros (`jkrg_registers`) de la planilla `jk
 8. Agregar la instrucción al artículo índice **JKTIC COMPANY GESTOR CATALOGO INDEX** (fila con N°, instrucción, descripción breve e id del registro) con `set_entry` (incluir `id` del artículo) y verificarlo.
    - El `contenido` del artículo es **un único bloque `<pre>…</pre>`**, y el `</pre>` puede venir pegado al final de la última fila (`… | </pre>`). Leer la versión vigente (`html.unescape`), **quitar el `</pre>`**, agregar la fila nueva al final de la tabla y **volver a cerrar con `</pre>` en su propia línea al final**. Nunca insertar después de la línea que contiene `</pre>`.
    - Verificar al releer: exactamente un `<pre>` (al inicio) y un `</pre>` (al final, sin texto después), la fila nueva **antes** del `</pre>` y las filas anteriores intactas. Luego ejecutar `fetch_catalog.py`.
+9. Si la instrucción necesita contextos, nombrarlos en la sección `## Contextos requeridos` del `contenido` (ver formato abajo). Si alguno no existe, crearlo antes con *Crear un contexto*.
 
 ### Formato del campo `contenido`
 
 - Todo el Markdown va dentro de **un único bloque `<pre>…</pre>`**: `<pre>` al inicio y `</pre>` al final, cada uno en su propia línea, sin texto antes ni después. Así la vista de Condor respeta la sangría de los subpasos.
+- Si la instrucción usa contextos, incluir al inicio (después del título) una sección:
+  ```
+  ## Contextos requeridos
+  - N° {número} - {nombre del contexto}: {para qué se usa en esta instrucción}
+  ```
+  Tomar N° y nombre del índice de contextos. No copiar en la instrucción los datos del contexto: solo nombrarlo.
 - Dentro del bloque no escribir `<` ni `>` sueltos (p. ej. `<id>`): el navegador los toma como etiquetas y los oculta. Usar llaves: `{id}`.
 - Al leer el `contenido` de una instrucción, quitar `<pre>` y `</pre>` (igual que con los artículos).
 - Al verificar después de guardar: exactamente un `<pre>` y un `</pre>`, y en la vista del registro la sangría visible y la etiqueta sin aparecer como texto.
@@ -124,3 +142,31 @@ Verificado el 2026-11-08: el formulario carga con la sesión de Chrome del usuar
 
 Editar por SOAP no deja el registro de cambios que deja el formulario web.
 
+## Crear un contexto (planilla "Contexto Agentes")
+
+Igual que *Crear una instrucción*, con estos cambios:
+
+0. Recorrer en Condor (solo lectura) la fuente de los datos, si existe, y tomar los datos reales con su fecha de consulta.
+1. Definir con el usuario **título**, **contenido**, **descripción** y **cuándo usarlo**, y mostrarlos completos en el plan. Confirmar que no haya credenciales ni claves.
+2. Abrir una **pestaña nueva** de Chrome en:
+   `https://jklo.jktic.com/jktic/system/custom/jk/jkondor5/jkrg-templates/createrg?id=69be7256-d65a-46ae-8afd-4237a64779e6`
+3. Campo `#JkrgObjectsRegisterName`: conservar el texto que trae (se espera `Contexto Agentes`) y **agregar al final** ` | ` + título.
+4. Campo `[data-input=creador]`: `CONDOR_AGENT_CODE` del `.env`.
+5. Campo `[data-input=contenido]`: Markdown dentro de un único bloque `<pre>…</pre>` (mismo **Formato del campo `contenido`**), con esta estructura:
+   ```
+   # {título}
+   Vigencia: {fecha de consulta o rango de validez}
+   Fuente: {de dónde salen los datos: módulo, registro, URL o el usuario}
+
+   {datos}
+   ```
+6. **Guardar y Visualizar**, sin capturas. Verificar por SOAP el registro, sus `jkrg_fields` y `assigned_user_id` (regla 9 de `AGENTS.md`).
+7. Agregar la fila al artículo índice **JKTIC COMPANY GESTOR CONTEXTO INDEX** (`N° | Contexto | Descripción | Cuándo usarlo | ID del registro`) con las mismas reglas del `<pre>` del paso 8 de *Crear una instrucción*, verificar y ejecutar `fetch_contexts.py`.
+
+Contextos de análisis de ambiente de un cliente (instrucción *Análisis de Ambiente Cliente*): título `Analisis {cliente} {AAAA-MM-DD}`, por lo que el registro queda `JKTIC - Contexto Agentes | Analisis {cliente} {fecha} | {creador}`. El contenido es el `contexto.md` que genera `analisis_ambiente.py`. Cada análisis es un registro nuevo y se indexa. **Al consultarlos se toma siempre el más reciente (por la fecha del nombre) salvo que el usuario pida todos los del cliente.**
+
+Verificado el 2026-12-19: el formulario carga con la sesión de Chrome del usuario y existen `#JkrgObjectsRegisterName`, `[data-input=creador]` y `[data-input=contenido]` (textarea simple). Trae además un campo de email (`#JkrgObjectsCorreoRegistro`) que se deja vacío. Al guardar, el registro queda con el nombre `JKTIC - Contexto Agentes | {título} | {creador}` y su número está en el campo `numero`.
+
+## Editar un contexto existente
+
+Igual que *Editar una instrucción existente*: id desde el índice de contextos, campo `jkrg_fields` con identificador `contenido`, `set_entry` con el Markdown completo en `<pre>…</pre>` y releer para comparar. Actualizar la línea `Vigencia:` cuando cambien los datos. Si cambia el propósito o el uso, actualizar la descripción y "Cuándo usarlo" de su fila en el índice de contextos y ejecutar `fetch_contexts.py`.

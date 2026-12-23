@@ -19,6 +19,11 @@
             "type": "command",
             "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/run_python.sh\" \"$CLAUDE_PROJECT_DIR/.claude/skills/jktic-company/scripts/fetch_catalog.py\"",
             "timeout": 60
+          },
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/run_python.sh\" \"$CLAUDE_PROJECT_DIR/.claude/skills/jktic-company/scripts/fetch_contexts.py\"",
+            "timeout": 60
           }
         ]
       }
